@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Money Toss — ZeroCam.Studio</title>
+<script src="https://play.zerocam.studio/patsman-game-sdk.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: radial-gradient(circle at top, #334155, #0f172a 62%);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow: hidden;
+    color: #111827;
+  }
+  #wrap {
+    width: 100vw;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+  }
+  #gameCard {
+    position: relative;
+    width: min(1180px, 100%);
+    aspect-ratio: 16 / 9;
+    max-height: calc(100vh - 32px);
+    border-radius: 28px;
+    overflow: hidden;
+    background: #e9eef5;
+    box-shadow: 0 30px 80px rgba(0,0,0,.45);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+  .hud {
+    position: absolute;
+    inset: 18px 18px auto 18px;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+    flex-wrap: wrap;
+  }
+  .pill {
+    background: rgba(255,255,255,.9);
+    border: 1px solid rgba(15,23,42,.08);
+    border-radius: 999px;
+    padding: 10px 14px;
+    font-size: clamp(12px, 1.5vw, 16px);
+    font-weight: 900;
+    box-shadow: 0 8px 22px rgba(15,23,42,.12);
+    backdrop-filter: blur(8px);
+    white-space: nowrap;
+  }
+  .pill span { color: #16a34a; }
+  .timer span { color: #ef4444; }
+  .player-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #hud-avatar { font-size: 1.1em; line-height: 1; }
+  #hud-name { color: #0f172a; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .fanStatus {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .miniFan {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #475569;
+    border-radius: 999px;
+    position: relative;
+    display: inline-block;
+  }
+  .miniFan::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 14px;
+    border-radius: 999px;
+    background: #ef7b45;
+    transform: translate(-50%, -50%) rotate(var(--mini-rot, 0deg));
+    box-shadow: 0 0 12px rgba(239,123,69,.35);
+  }
+  .miniFan::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 14px;
+    height: 4px;
+    border-radius: 999px;
+    background: #ef7b45;
+    transform: translate(-50%, -50%) rotate(var(--mini-rot, 0deg));
+  }
+  .fanWord {
+    color: #ef7b45;
+    min-width: 52px;
+    display: inline-block;
+  }
+  .hint { display: none; }
+  .arcadeHint {
+    position: absolute;
+    left: 22px;
+    bottom: 20px;
+    width: min(420px, calc(100% - 44px));
+    background: rgba(15,23,42,.76);
+    color: white;
+    padding: 12px 16px;
+    border-radius: 18px;
+    font-size: clamp(13px, 1.55vw, 18px);
+    font-weight: 900;
+    line-height: 1.25;
+    pointer-events: none;
+    box-shadow: 0 12px 28px rgba(0,0,0,.18);
+    backdrop-filter: blur(8px);
+  }
+  .arcadeHint strong { color: #ef4444; }
+  .controls { display: none; }
+  button {
+    border: 0;
+    border-radius: 18px;
+    min-height: 64px;
+    background: #111827;
+    color: white;
+    font-size: 22px;
+    font-weight: 950;
+    box-shadow: 0 12px 28px rgba(0,0,0,.24);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  #tossBtn {
+    background: linear-gradient(180deg, #22c55e, #15803d);
+    font-size: 18px;
+    letter-spacing: .03em;
+  }
+  button:active, button.pressed { transform: translateY(2px); filter: brightness(.95); }
+  #message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(.94);
+    min-width: min(320px, calc(100% - 48px));
+    padding: 16px 22px;
+    border-radius: 20px;
+    background: rgba(15,23,42,.82);
+    border: 1px solid rgba(255,255,255,.1);
+    box-shadow: 0 20px 50px rgba(0,0,0,.28);
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .16s ease, transform .16s ease;
+    backdrop-filter: blur(16px);
+  }
+  #message.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  #message h1 {
+    margin: 0 0 4px;
+    font-size: clamp(22px, 3.5vw, 32px);
+    line-height: 1;
+    color: #f8fafc;
+    letter-spacing: -.02em;
+  }
+  #message p {
+    margin: 0;
+    color: rgba(248,250,252,.72);
+    font-weight: 700;
+    font-size: clamp(12px, 1.6vw, 14px);
+  }
+  .startOverlay {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+      radial-gradient(ellipse 80% 60% at 50% 40%, rgba(34,197,94,.12), transparent 70%),
+      linear-gradient(180deg, rgba(15,23,42,.48), rgba(15,23,42,.78));
+    backdrop-filter: blur(14px) saturate(1.2);
+    z-index: 5;
+    transition: opacity .22s ease, visibility .22s ease;
+  }
+  .startOverlay.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .startOverlay:not(.hidden) ~ .hud,
+  .startOverlay:not(.hidden) ~ .arcadeHint {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition: opacity .22s ease, transform .22s ease;
+  }
+  .startCard {
+    position: relative;
+    width: min(360px, calc(100% - 32px));
+    padding: 28px 26px 22px;
+    border-radius: 32px;
+    text-align: center;
+    background: linear-gradient(165deg, rgba(255,255,255,.97) 0%, rgba(248,250,252,.88) 100%);
+    border: 1px solid rgba(255,255,255,.72);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.9) inset,
+      0 24px 60px rgba(15,23,42,.28),
+      0 8px 24px rgba(15,23,42,.12);
+    overflow: hidden;
+  }
+  .startCard::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 72px;
+    height: 72px;
+    background: linear-gradient(135deg, rgba(34,197,94,.18), transparent 55%);
+    border-bottom-left-radius: 100%;
+    pointer-events: none;
+  }
+  .startHero.hidden { display: none; }
+  .startHero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .startIcon {
+    font-size: clamp(42px, 8vw, 52px);
+    line-height: 1;
+    filter: drop-shadow(0 8px 16px rgba(34,197,94,.25));
+    animation: floatIcon 3.2s ease-in-out infinite;
+  }
+  @keyframes floatIcon {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  .startTags {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .tag {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #166534;
+    background: rgba(34,197,94,.12);
+    border: 1px solid rgba(34,197,94,.18);
+  }
+  .tag--time { color: #b45309; background: rgba(245,158,11,.12); border-color: rgba(245,158,11,.2); }
+  .tag--clock { color: #475569; background: rgba(100,116,139,.1); border-color: rgba(100,116,139,.16); }
+  .startTitle {
+    margin: 0 0 6px;
+    font-size: clamp(28px, 5vw, 40px);
+    line-height: .95;
+    letter-spacing: -.03em;
+    font-weight: 900;
+    color: #0f172a;
+  }
+  .startTitle em {
+    font-style: normal;
+    background: linear-gradient(135deg, #16a34a, #22c55e);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .startSub {
+    margin: 0 0 22px;
+    color: #64748b;
+    font-weight: 700;
+    font-size: clamp(13px, 1.8vw, 15px);
+    letter-spacing: -.01em;
+  }
+  .controlRow {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .keyChip {
+    min-width: 44px;
+    padding: 7px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .04em;
+    color: #475569;
+    background: rgba(15,23,42,.05);
+    border: 1px solid rgba(15,23,42,.08);
+  }
+  .keyChip--action {
+    color: #15803d;
+    background: rgba(34,197,94,.1);
+    border-color: rgba(34,197,94,.2);
+    animation: pulseKey 2s ease-in-out infinite;
+  }
+  @keyframes pulseKey {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(34,197,94,.0); }
+    50% { box-shadow: 0 0 0 4px rgba(34,197,94,.12); }
+  }
+  #startGameBtn {
+    position: relative;
+    width: 100%;
+    min-height: 56px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #22c55e 0%, #15803d 100%);
+    font-size: 17px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.25) inset,
+      0 14px 32px rgba(21,128,61,.35);
+    overflow: hidden;
+  }
+  #startGameBtn .btnLabel { position: relative; z-index: 1; }
+  #startGameBtn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(120deg, transparent 30%, rgba(255,255,255,.22) 50%, transparent 70%);
+    transform: translateX(-120%);
+    animation: btnSheen 3.5s ease-in-out infinite;
+  }
+  @keyframes btnSheen {
+    0%, 70%, 100% { transform: translateX(-120%); }
+    85% { transform: translateX(120%); }
+  }
+  #scoreFlash {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0;
+    visibility: hidden;
+    background: radial-gradient(circle at center, rgba(34,197,94,.22), rgba(15,23,42,.55) 72%);
+    transition: opacity .14s ease, visibility .14s ease;
+  }
+  #scoreFlash.show {
+    opacity: 1;
+    visibility: visible;
+    animation: scoreBackdrop .55s ease-out;
+  }
+  @keyframes scoreBackdrop {
+    0% { opacity: 0; }
+    20% { opacity: 1; }
+    100% { opacity: 1; }
+  }
+  .scoreFlashInner {
+    text-align: center;
+    transform: scale(.72);
+    opacity: 0;
+  }
+  #scoreFlash.show .scoreFlashInner {
+    animation: scorePop .65s cubic-bezier(.18,1.25,.28,1) forwards;
+  }
+  @keyframes scorePop {
+    0% { transform: scale(.55); opacity: 0; }
+    45% { transform: scale(1.1); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  .scoreFlashGain {
+    font-size: clamp(44px, 9vw, 88px);
+    font-weight: 950;
+    letter-spacing: -.04em;
+    line-height: .95;
+    color: #86efac;
+    text-shadow: 0 6px 32px rgba(34,197,94,.55);
+  }
+  .scoreFlashTotal {
+    margin-top: 6px;
+    font-size: clamp(58px, 13vw, 120px);
+    font-weight: 950;
+    letter-spacing: -.05em;
+    line-height: .9;
+    color: #fff;
+    text-shadow: 0 10px 48px rgba(0,0,0,.45);
+  }
+  .scoreFlashBonus {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: clamp(14px, 2vw, 20px);
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: #fde68a;
+    background: rgba(245,158,11,.18);
+    border: 1px solid rgba(251,191,36,.35);
+    box-shadow: 0 8px 24px rgba(245,158,11,.2);
+  }
+  @media (max-width: 760px) {
+    #wrap { padding: 0; }
+    #gameCard { width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; max-height: none; }
+    .hud { inset: 10px 10px auto 10px; }
+    .controls { display: none; }
+    button { min-height: 62px; }
+    .arcadeHint { left: 12px; bottom: 12px; border-radius: 16px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="gameCard">
+    <canvas id="game" width="1280" height="720" tabindex="0"></canvas>
+
+    <div id="startOverlay" class="startOverlay">
+      <div class="startCard">
+        <div class="startHero" id="startHero">
+          <span class="startIcon" aria-hidden="true">💵</span>
+          <div class="startTags">
+            <span class="tag">$10k</span>
+            <span class="tag tag--time">+5s</span>
+            <span class="tag tag--clock">30s</span>
+          </div>
+        </div>
+        <h1 class="startTitle" id="startTitle">Money <em>Toss</em></h1>
+        <p class="startSub" id="startSub">Land stacks in the bag</p>
+        <button id="startGameBtn" type="button"><span class="btnLabel">Start</span></button>
+        <div class="controlRow" aria-hidden="true">
+          <span class="keyChip">← →</span>
+          <span class="keyChip keyChip--action">Space</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud">
+      <div class="pill player-pill"><span id="hud-avatar">🔒</span> <span id="hud-name">—</span></div>
+      <div class="pill">Money Tossed <span id="money">$0</span></div>
+      <div class="pill timer">Time <span id="timer">30.0</span></div>
+      <div class="pill">Stacks <span id="stacks">0</span></div>
+      <div class="pill">Best <span id="best">$0</span></div>
+      <div class="pill"><span class="fanStatus">Fan <i id="miniFan" class="miniFan"></i> <b id="fanMood" class="fanWord">soft</b></span></div>
+      <div class="pill">Power <span id="power">0%</span></div>
+    </div>
+
+    <div class="hint">Land each $10,000 stack in the tote bag for +5 seconds.</div>
+    <div class="arcadeHint">Use joystick to move and <strong>red button</strong> to toss.</div>
+
+    <div class="controls" aria-hidden="true">
+      <button id="leftBtn" tabindex="-1">←</button>
+      <button id="tossBtn" tabindex="-1">TOSS</button>
+      <button id="rightBtn" tabindex="-1">→</button>
+    </div>
+
+    <div id="scoreFlash" aria-live="polite">
+      <div class="scoreFlashInner">
+        <div class="scoreFlashGain" id="scoreFlashGain">+$10,000</div>
+        <div class="scoreFlashTotal" id="scoreFlashTotal">$10,000</div>
+        <div class="scoreFlashBonus" id="scoreFlashBonus">+5s</div>
+      </div>
+    </div>
+
+    <div id="message"><h1 id="msgTitle">Money!</h1><p id="msgText">+$10,000 and +5 seconds</p></div>
+  </div>
+</div>
+
+<script src="./js/audio.js"></script>
+<script src="./js/config.js"></script>
+<script src="./js/game.js"></script>
+</body>
+</html>

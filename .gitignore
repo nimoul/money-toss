@@ -1,0 +1,5 @@
+.env
+node_modules/
+*.mp3
+!assets/*.mp3
+!dist/assets/*.mp3

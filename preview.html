@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Money Toss Office - Arcade Cabinet</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: radial-gradient(circle at top, #334155, #0f172a 62%);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow: hidden;
+    color: #111827;
+  }
+  #wrap {
+    width: 100vw;
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+  }
+  #gameCard {
+    position: relative;
+    width: min(1180px, 100%);
+    aspect-ratio: 16 / 9;
+    max-height: calc(100vh - 32px);
+    border-radius: 28px;
+    overflow: hidden;
+    background: #e9eef5;
+    box-shadow: 0 30px 80px rgba(0,0,0,.45);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+  .hud {
+    position: absolute;
+    inset: 18px 18px auto 18px;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+    flex-wrap: wrap;
+  }
+  .pill {
+    background: rgba(255,255,255,.9);
+    border: 1px solid rgba(15,23,42,.08);
+    border-radius: 999px;
+    padding: 10px 14px;
+    font-size: clamp(12px, 1.5vw, 16px);
+    font-weight: 900;
+    box-shadow: 0 8px 22px rgba(15,23,42,.12);
+    backdrop-filter: blur(8px);
+    white-space: nowrap;
+  }
+  .pill span { color: #16a34a; }
+  .timer span { color: #ef4444; }
+  .fanStatus {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .miniFan {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #475569;
+    border-radius: 999px;
+    position: relative;
+    display: inline-block;
+  }
+  .miniFan::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 14px;
+    border-radius: 999px;
+    background: #ef7b45;
+    transform: translate(-50%, -50%) rotate(var(--mini-rot, 0deg));
+    box-shadow: 0 0 12px rgba(239,123,69,.35);
+  }
+  .miniFan::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 14px;
+    height: 4px;
+    border-radius: 999px;
+    background: #ef7b45;
+    transform: translate(-50%, -50%) rotate(var(--mini-rot, 0deg));
+  }
+  .fanWord {
+    color: #ef7b45;
+    min-width: 52px;
+    display: inline-block;
+  }
+  .hint { display: none; }
+  .arcadeHint {
+    position: absolute;
+    left: 22px;
+    bottom: 20px;
+    width: min(420px, calc(100% - 44px));
+    background: rgba(15,23,42,.76);
+    color: white;
+    padding: 12px 16px;
+    border-radius: 18px;
+    font-size: clamp(13px, 1.55vw, 18px);
+    font-weight: 900;
+    line-height: 1.25;
+    pointer-events: none;
+    box-shadow: 0 12px 28px rgba(0,0,0,.18);
+    backdrop-filter: blur(8px);
+  }
+  .arcadeHint strong { color: #ef4444; }
+  .controls {
+    display: none;
+  }
+  button {
+    border: 0;
+    border-radius: 18px;
+    min-height: 64px;
+    background: #111827;
+    color: white;
+    font-size: 22px;
+    font-weight: 950;
+    box-shadow: 0 12px 28px rgba(0,0,0,.24);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  #tossBtn {
+    background: linear-gradient(180deg, #22c55e, #15803d);
+    font-size: 18px;
+    letter-spacing: .03em;
+  }
+  button:active, button.pressed { transform: translateY(2px); filter: brightness(.95); }
+  #message {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(.96);
+    min-width: min(460px, calc(100% - 44px));
+    padding: 22px;
+    border-radius: 24px;
+    background: rgba(255,255,255,.94);
+    box-shadow: 0 30px 90px rgba(15,23,42,.28);
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+    backdrop-filter: blur(10px);
+  }
+  #message.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  #message h1 {
+    margin: 0 0 8px;
+    font-size: clamp(30px, 5vw, 58px);
+    line-height: .95;
+  }
+  #message p {
+    margin: 0;
+    color: #475467;
+    font-weight: 800;
+    font-size: clamp(14px, 2vw, 18px);
+  }
+  .startOverlay {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at center, rgba(15,23,42,.35), rgba(15,23,42,.72));
+    z-index: 5;
+    transition: opacity .18s ease, visibility .18s ease;
+  }
+  .startOverlay.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .startCard {
+    width: min(520px, calc(100% - 40px));
+    padding: 28px;
+    border-radius: 28px;
+    background: rgba(255,255,255,.94);
+    box-shadow: 0 30px 90px rgba(0,0,0,.32);
+    text-align: center;
+    backdrop-filter: blur(10px);
+  }
+  .startCard h1 {
+    margin: 0 0 10px;
+    font-size: clamp(34px, 5vw, 64px);
+    line-height: .92;
+  }
+  .startCard p {
+    margin: 0 0 22px;
+    color: #475467;
+    font-weight: 800;
+    font-size: clamp(14px, 2vw, 18px);
+  }
+  #startGameBtn {
+    width: min(260px, 100%);
+    min-height: 72px;
+    border-radius: 22px;
+    background: linear-gradient(180deg, #ef4444, #b91c1c);
+    font-size: 22px;
+    letter-spacing: .04em;
+  }
+  @media (max-width: 760px) {
+    #wrap { padding: 0; }
+    #gameCard { width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; max-height: none; }
+    .hud { inset: 10px 10px auto 10px; }
+    .controls { display: none; }
+    button { min-height: 62px; }
+    .arcadeHint { left: 12px; bottom: 12px; border-radius: 16px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="gameCard">
+    <canvas id="game" width="1280" height="720"></canvas>
+
+    <div id="startOverlay" class="startOverlay">
+      <div class="startCard">
+        <h1>Money Toss</h1>
+        <p>Hit start, then toss as many $10,000 stacks as you can before time runs out.</p>
+        <button id="startGameBtn">START GAME</button>
+      </div>
+    </div>
+
+    <div class="hud">
+      <div class="pill">Money Tossed <span id="money">$0</span></div>
+      <div class="pill timer">Time <span id="timer">30.0</span></div>
+      <div class="pill">Stacks <span id="stacks">0</span></div>
+      <div class="pill">Best <span id="best">$0</span></div>
+      <div class="pill"><span class="fanStatus">Fan <i id="miniFan" class="miniFan"></i> <b id="fanMood" class="fanWord">soft</b></span></div>
+      <div class="pill">Power <span id="power">0%</span></div>
+    </div>
+
+    <div class="hint">Land each $10,000 stack in the tote bag for +5 seconds.</div>
+    <div class="arcadeHint">Use joystick to move and <strong>red button</strong> to toss.</div>
+
+    <div class="controls" aria-hidden="true">
+      <button id="leftBtn" tabindex="-1">←</button>
+      <button id="tossBtn" tabindex="-1">TOSS</button>
+      <button id="rightBtn" tabindex="-1">→</button>
+    </div>
+
+    <div id="message"><h1 id="msgTitle">Money!</h1><p id="msgText">+$10,000 and +5 seconds</p></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  const moneyEl = document.getElementById('money');
+  const timerEl = document.getElementById('timer');
+  const stacksEl = document.getElementById('stacks');
+  const bestEl = document.getElementById('best');
+  const powerEl = document.getElementById('power');
+  const miniFanEl = document.getElementById('miniFan');
+  const fanMoodEl = document.getElementById('fanMood');
+
+  const message = document.getElementById('message');
+  const msgTitle = document.getElementById('msgTitle');
+  const msgText = document.getElementById('msgText');
+
+  const leftBtn = document.getElementById('leftBtn');
+  const rightBtn = document.getElementById('rightBtn');
+  const tossBtn = document.getElementById('tossBtn');
+  const startOverlay = document.getElementById('startOverlay');
+  const startGameBtn = document.getElementById('startGameBtn');
+
+  let W = canvas.width;
+  let H = canvas.height;
+  let dpr = 1;
+
+  const STACK_VALUE = 10000;
+  const START_TIME = 30;
+
+  const keys = { left: false, right: false, toss: false };
+
+  const state = {
+    money: 0,
+    stacks: 0,
+    best: Number(localStorage.getItem('moneyTossBest') || 0),
+    timer: START_TIME,
+    started: false,
+    gameOver: false,
+
+    wind: 0,
+    windTarget: 0,
+    nextWindChange: 0,
+    fanRot: 0,
+    fanOsc: 0,
+    fanParticles: [],
+
+    aim: -58,
+    charge: 0,
+    chargeDir: 1,
+    charging: false,
+    canShoot: true,
+    justScored: false,
+    stack: null,
+    particles: [],
+    lastTime: performance.now(),
+    respawnTimer: 0
+  };
+
+  const bag = { x: 0.67, floorY: 0.64, w: 0.18, h: 0.18 };
+
+  function money(v) {
+    return '$' + Math.round(v).toLocaleString();
+  }
+
+  function fitCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(320, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(320, Math.floor(rect.height * dpr));
+    W = canvas.width;
+    H = canvas.height;
+    ctx.setTransform(1,0,0,1,0,0);
+  }
+
+  function resetGame() {
+    state.money = 0;
+    state.stacks = 0;
+    state.timer = START_TIME;
+    state.started = true;
+    state.gameOver = false;
+    state.aim = -58;
+    state.charge = 0;
+    state.chargeDir = 1;
+    state.charging = false;
+    state.canShoot = true;
+    state.justScored = false;
+    state.respawnTimer = 0;
+    state.particles.length = 0;
+    state.fanParticles.length = 0;
+    startOverlay.classList.add('hidden');
+    hideMessage();
+    updateHud();
+    chooseNewWindTarget();
+    spawnStack();
+  }
+
+  function spawnStack() {
+    state.stack = {
+      x: W * 0.50,
+      y: H * 0.79,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      r: Math.min(W, H) * 0.033,
+      rot: 0,
+      spin: 0,
+      active: false,
+      landed: false,
+      flight: 0
+    };
+    state.canShoot = state.started && !state.gameOver;
+    state.justScored = false;
+    state.charge = 0;
+    state.chargeDir = 1;
+    powerEl.textContent = '0%';
+  }
+
+  function chooseNewWindTarget() {
+    const sign = Math.random() < .5 ? -1 : 1;
+    state.windTarget = +(sign * (0.25 + Math.random() * 1.55)).toFixed(2);
+    state.nextWindChange = .85 + Math.random() * 1.75;
+  }
+
+  function updateWind(dtS) {
+    state.nextWindChange -= dtS;
+    if (state.nextWindChange <= 0) chooseNewWindTarget();
+
+    state.wind += (state.windTarget - state.wind) * Math.min(1, dtS * 1.45);
+
+    const strength = Math.abs(state.wind);
+    const speed = 8 + strength * 18;
+
+    state.fanRot += dtS * speed;
+    state.fanOsc += dtS * (0.9 + strength * 0.45);
+
+    miniFanEl.style.setProperty('--mini-rot', `${state.fanRot * 95}deg`);
+
+    fanMoodEl.textContent =
+      strength < .35 ? 'soft' :
+      strength < .85 ? 'steady' :
+      strength < 1.25 ? 'gusty' :
+      'wild';
+
+    const spawnChance = Math.min(.95, .18 + strength * .42);
+    if (Math.random() < spawnChance) {
+      const fx = W * .36;
+      const fy = H * .50;
+      const dir = Math.sign(state.wind || state.windTarget || 1);
+      state.fanParticles.push({
+        x: fx + dir * W * .045,
+        y: fy - H * .045 + Math.random() * H * .12,
+        vx: dir * (W * (.30 + strength * .20)),
+        vy: (Math.random() - .5) * H * .055,
+        life: .75 + Math.random() * .55,
+        maxLife: 1.2,
+        curl: Math.random() * Math.PI * 2,
+        dir
+      });
+    }
+
+    for (let i = state.fanParticles.length - 1; i >= 0; i--) {
+      const a = state.fanParticles[i];
+      a.life -= dtS;
+      a.curl += dtS * 6;
+      a.x += a.vx * dtS;
+      a.y += (a.vy + Math.sin(a.curl) * H * .025) * dtS;
+      if (a.life <= 0 || a.x < -W*.08 || a.x > W*1.08) state.fanParticles.splice(i, 1);
+    }
+  }
+
+  function updateHud() {
+    moneyEl.textContent = money(state.money);
+    timerEl.textContent = Math.max(0, state.timer).toFixed(1);
+    stacksEl.textContent = state.stacks;
+    bestEl.textContent = money(state.best);
+  }
+
+  function showMessage(title, text, hold=false) {
+    msgTitle.textContent = title;
+    msgText.textContent = text;
+    message.classList.add('show');
+    clearTimeout(showMessage.t);
+    if (!hold) showMessage.t = setTimeout(() => message.classList.remove('show'), 900);
+  }
+
+  function hideMessage() {
+    message.classList.remove('show');
+  }
+
+  function drawRoundedRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + r, y, r);
+    ctx.closePath();
+  }
+
+  function ellipse(x, y, rx, ry, fill, stroke, lw=1) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+  }
+
+  function drawBackground() {
+    const grad = ctx.createLinearGradient(0,0,0,H);
+    grad.addColorStop(0, '#dce6f1');
+    grad.addColorStop(.58, '#edf2f7');
+    grad.addColorStop(.59, '#c9a77b');
+    grad.addColorStop(1, '#9d7448');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,W,H);
+
+    ctx.fillStyle = '#dbe5ef';
+    ctx.fillRect(0,0,W,H*.58);
+
+    const wx = W*.08, wy = H*.12, ww = W*.22, wh = H*.25;
+    drawRoundedRect(wx, wy, ww, wh, W*.012);
+    ctx.fillStyle = '#bde3ff';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15,23,42,.14)';
+    ctx.lineWidth = W*.004;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.32)';
+    ctx.fillRect(wx+ww*.48, wy, ww*.04, wh);
+    ctx.fillRect(wx, wy+wh*.48, ww, wh*.04);
+
+    ctx.fillStyle = 'rgba(37,99,235,.14)';
+    ctx.fillRect(wx+ww*.08, wy+wh*.54, ww*.12, wh*.32);
+    ctx.fillRect(wx+ww*.24, wy+wh*.38, ww*.12, wh*.48);
+    ctx.fillRect(wx+ww*.70, wy+wh*.44, ww*.16, wh*.42);
+
+    drawRoundedRect(W*.75,H*.12,W*.16,H*.20,W*.01);
+    ctx.fillStyle = '#ecfdf5';
+    ctx.fill();
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(W*.78,H*.16,W*.10,H*.015);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(W*.78,H*.20,W*.07,H*.015);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(W*.78,H*.24,W*.12,H*.015);
+
+    ctx.strokeStyle = 'rgba(81,49,26,.18)';
+    ctx.lineWidth = 1 * dpr;
+    const horizon = H*.58;
+    for (let i=0;i<9;i++) {
+      const x = W * (i/8);
+      ctx.beginPath();
+      ctx.moveTo(W*.5, horizon);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = horizon + H*.06; y < H; y += H*.075) {
+      ctx.beginPath();
+      ctx.moveTo(0,y);
+      ctx.lineTo(W,y);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#8b5e34';
+    drawRoundedRect(-W*.03,H*.50,W*.30,H*.11,W*.015);
+    ctx.fill();
+    ctx.fillStyle = '#74491f';
+    ctx.fillRect(W*.02,H*.60,W*.035,H*.28);
+    ctx.fillRect(W*.20,H*.60,W*.035,H*.25);
+
+    ctx.fillStyle = '#f8fafc';
+    drawRoundedRect(W*.04,H*.44,W*.16,H*.05,W*.008);
+    ctx.fill();
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(W*.055,H*.455,W*.07,H*.006);
+    ctx.fillRect(W*.055,H*.472,W*.105,H*.006);
+
+    ctx.fillStyle = '#334155';
+    ellipse(W*.87,H*.54,W*.07,H*.035,'#334155');
+    drawRoundedRect(W*.81,H*.38,W*.12,H*.14,W*.025);
+    ctx.fillStyle = '#475569';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15,23,42,.2)';
+    ctx.stroke();
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(W*.865,H*.56,W*.012,H*.13);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = W*.005;
+    ctx.beginPath();
+    ctx.moveTo(W*.872,H*.68); ctx.lineTo(W*.82,H*.73);
+    ctx.moveTo(W*.872,H*.68); ctx.lineTo(W*.93,H*.73);
+    ctx.moveTo(W*.872,H*.68); ctx.lineTo(W*.872,H*.75);
+    ctx.stroke();
+  }
+
+  function getBagGeometry() {
+    const cx = W * bag.x;
+    const topY = H * bag.floorY;
+    const bw = W * bag.w;
+    const bh = H * bag.h;
+    return {
+      cx,
+      topY,
+      bottomY: topY + bh,
+      rimRx: bw * .46,
+      rimRy: bh * .12,
+      w: bw,
+      h: bh
+    };
+  }
+
+  function drawFan() {
+    const fx = W*.36, fy = H*.50, fr = W*.055;
+    const strength = Math.abs(state.wind);
+    const dir = Math.sign(state.wind || state.windTarget || 1);
+    const sway = Math.sin(state.fanOsc) * W * .012 * (0.35 + strength);
+
+    ctx.save();
+    for (const a of state.fanParticles) {
+      const alpha = Math.max(0, Math.min(.38, a.life / a.maxLife * (.18 + strength * .16)));
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = Math.max(1, W*.0022);
+      ctx.lineCap = 'round';
+      const tail = a.dir * W * (.04 + strength * .018);
+      ctx.beginPath();
+      ctx.moveTo(a.x - tail, a.y);
+      ctx.quadraticCurveTo(a.x - tail*.35, a.y - H*.012, a.x, a.y + Math.sin(a.curl)*H*.006);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ellipse(fx, fy + H*.018, fr*1.25, fr*.30, 'rgba(15,23,42,.17)');
+    ctx.fillStyle = '#475569';
+    drawRoundedRect(fx-fr*.10, fy-H*.002, fr*.20, H*.17, fr*.05);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(fx + sway, fy - H*.012);
+    ctx.rotate(Math.sin(state.fanOsc * .65) * .10);
+
+    ellipse(0, 0, fr*1.12, fr*1.12, '#e2e8f0', '#64748b', W*.004);
+    for (let i=0; i<3; i++) {
+      ctx.save();
+      ctx.rotate(i * Math.PI / 3);
+      ctx.strokeStyle = 'rgba(71,85,105,.38)';
+      ctx.lineWidth = Math.max(1, W*.0014);
+      ctx.beginPath();
+      ctx.moveTo(-fr*.94, 0);
+      ctx.lineTo(fr*.94, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ellipse(0, 0, fr*.80, fr*.80, 'rgba(255,255,255,.20)', '#94a3b8', W*.002);
+
+    const blurCopies = strength > .75 ? 7 : 4;
+    for (let b=0; b<blurCopies; b++) {
+      ctx.save();
+      ctx.rotate(state.fanRot + b * .19);
+      ctx.globalAlpha = .18 + strength * .08;
+      ctx.fillStyle = '#64748b';
+      for(let i=0; i<3; i++) {
+        ctx.rotate(Math.PI*2/3);
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+        ctx.quadraticCurveTo(fr*.34,-fr*.21,fr*.86,-fr*.08);
+        ctx.quadraticCurveTo(fr*.48,fr*.21,0,0);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ellipse(0, 0, fr*.18, fr*.18, '#334155');
+
+    if (strength > .9) {
+      ctx.globalAlpha = .35;
+      ctx.strokeStyle = '#ef7b45';
+      ctx.lineWidth = Math.max(1, W*.002);
+      for (let i=0; i<2; i++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, fr*(1.28+i*.17), -0.9, 0.9);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function drawToteBag() {
+    const b = getBagGeometry();
+
+    ellipse(b.cx, b.bottomY + H*.012, b.rimRx*1.04, b.rimRy*1.15, 'rgba(15,23,42,.18)');
+
+    // Handles behind opening
+    ctx.strokeStyle = '#6b4226';
+    ctx.lineWidth = W*.010;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(b.cx - b.rimRx*.54, b.topY + b.rimRy*.12);
+    ctx.quadraticCurveTo(b.cx - b.rimRx*.20, b.topY - b.h*.55, b.cx + b.rimRx*.18, b.topY + b.rimRy*.10);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(b.cx - b.rimRx*.18, b.topY + b.rimRy*.10);
+    ctx.quadraticCurveTo(b.cx + b.rimRx*.20, b.topY - b.h*.55, b.cx + b.rimRx*.54, b.topY + b.rimRy*.12);
+    ctx.stroke();
+
+    // Bag body
+    ctx.beginPath();
+    ctx.moveTo(b.cx - b.rimRx*.93, b.topY);
+    ctx.lineTo(b.cx - b.rimRx*.72, b.bottomY);
+    ctx.quadraticCurveTo(b.cx, b.bottomY + b.rimRy*.65, b.cx + b.rimRx*.72, b.bottomY);
+    ctx.lineTo(b.cx + b.rimRx*.93, b.topY);
+    ctx.quadraticCurveTo(b.cx, b.topY + b.rimRy*.65, b.cx - b.rimRx*.93, b.topY);
+    ctx.closePath();
+
+    const g = ctx.createLinearGradient(b.cx-b.rimRx,b.topY,b.cx+b.rimRx,b.bottomY);
+    g.addColorStop(0, '#f2d8ae');
+    g.addColorStop(.48, '#d9ae76');
+    g.addColorStop(1, '#a66d3d');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = '#7c4a24';
+    ctx.lineWidth = W*.004;
+    ctx.stroke();
+
+    // Cloth seams
+    ctx.strokeStyle = 'rgba(92,49,18,.32)';
+    ctx.lineWidth = Math.max(1, W*.002);
+    ctx.beginPath();
+    ctx.moveTo(b.cx - b.rimRx*.55, b.topY + b.rimRy*1.7);
+    ctx.lineTo(b.cx - b.rimRx*.42, b.bottomY - b.rimRy*.35);
+    ctx.moveTo(b.cx + b.rimRx*.55, b.topY + b.rimRy*1.7);
+    ctx.lineTo(b.cx + b.rimRx*.42, b.bottomY - b.rimRy*.35);
+    ctx.stroke();
+
+    // Opening
+    ellipse(b.cx, b.topY, b.rimRx, b.rimRy, '#5f3b21', '#3d2413', W*.004);
+    ellipse(b.cx, b.topY - b.rimRy*.08, b.rimRx*.72, b.rimRy*.50, 'rgba(30,18,10,.78)', null);
+
+    // Front lip
+    ctx.beginPath();
+    ctx.ellipse(b.cx, b.topY, b.rimRx, b.rimRy, 0, 0, Math.PI);
+    ctx.strokeStyle = '#f8e3bd';
+    ctx.lineWidth = W*.007;
+    ctx.stroke();
+
+    // Subtle cash already in bag
+    ctx.save();
+    ctx.translate(b.cx, b.topY + b.rimRy*.55);
+    ctx.rotate(-0.05);
+    ctx.fillStyle = 'rgba(34,197,94,.55)';
+    drawRoundedRect(-b.rimRx*.38, -b.rimRy*.28, b.rimRx*.76, b.rimRy*.36, W*.004);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCashStack(s) {
+    if (!s) return;
+    const screenY = s.y - Math.max(0, s.z);
+    const scale = 1 + Math.max(0, s.z) / (H * 1.8);
+    const r = s.r * scale;
+    const w = r * 2.65;
+    const h = r * 1.18;
+
+    const shadowAlpha = Math.max(.05, .24 - Math.max(0, s.z) / (H*2.3));
+    ellipse(s.x, s.y + s.r*.95, r*1.35, r*.34, `rgba(15,23,42,${shadowAlpha})`);
+
+    ctx.save();
+    ctx.translate(s.x, screenY);
+    ctx.rotate(s.rot);
+
+    for (let i=4; i>=0; i--) {
+      const ox = -w/2 + i*r*.08;
+      const oy = -h/2 + i*r*.045;
+      drawRoundedRect(ox, oy, w, h, r*.12);
+      ctx.fillStyle = i === 0 ? '#dcfce7' : '#bbf7d0';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(22,101,52,.45)';
+      ctx.lineWidth = Math.max(1, r*.045);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(22,101,52,.14)';
+      ellipse(ox+w*.50, oy+h*.50, w*.20, h*.28, 'rgba(22,101,52,.16)');
+      ctx.fillStyle = '#166534';
+      ctx.font = `900 ${Math.max(8, r*.42)}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('$100', ox+w*.50, oy+h*.50);
+
+      ctx.font = `800 ${Math.max(6, r*.20)}px system-ui, sans-serif`;
+      ctx.fillText('100', ox+w*.14, oy+h*.24);
+      ctx.fillText('100', ox+w*.86, oy+h*.76);
+    }
+
+    // Money band
+    drawRoundedRect(-w*.12, -h*.70, w*.24, h*1.42, r*.06);
+    ctx.fillStyle = '#fef3c7';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(146,64,14,.35)';
+    ctx.lineWidth = Math.max(1, r*.035);
+    ctx.stroke();
+
+    ctx.fillStyle = '#92400e';
+    ctx.font = `900 ${Math.max(7, r*.23)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('100x', 0, 0);
+
+    ctx.restore();
+  }
+
+  function velocityFromAim(power) {
+    const angle = state.aim * Math.PI / 180;
+    const base = Math.min(W, H);
+    const speed = base * (0.54 + power * 0.38);
+    return {
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed * 0.24,
+      vz: base * (0.43 + power * 0.42)
+    };
+  }
+
+  function drawAim() {
+    if (!state.stack || !state.canShoot || state.gameOver) return;
+
+    // No on-screen aim arrow for cabinet mode.
+    // Keep only the power meter so the player can feel the red-button charge timing.
+    const mx = W*.50 - W*.11, my = H*.91, mw = W*.22, mh = H*.018;
+    drawRoundedRect(mx, my, mw, mh, mh/2);
+    ctx.fillStyle = 'rgba(15,23,42,.25)';
+    ctx.fill();
+    drawRoundedRect(mx, my, mw * state.charge, mh, mh/2);
+    ctx.fillStyle = '#22c55e';
+    ctx.fill();
+  }
+
+  function shoot() {
+    if (!state.started) return;
+    if (state.gameOver) return;
+    if (!state.canShoot || !state.stack) return;
+
+    hideMessage();
+
+    const power = Math.max(.25, state.charge);
+    const v = velocityFromAim(power);
+    const s = state.stack;
+
+    s.vx = v.vx;
+    s.vy = v.vy;
+    s.vz = v.vz;
+    s.spin = (Math.random()-.5)*5.5 + s.vx*0.008;
+    s.active = true;
+    s.flight = 0;
+
+    state.canShoot = false;
+    state.charging = false;
+    state.charge = 0;
+    powerEl.textContent = '0%';
+  }
+
+  function cashBurst(x,y) {
+    for(let i=0; i<38; i++) {
+      state.particles.push({
+        x, y,
+        vx: (Math.random()-.5)*W*.58,
+        vy: (Math.random()-.8)*H*.52,
+        life: .55 + Math.random()*.55,
+        r: W*(.004+Math.random()*.004),
+        rot: Math.random()*Math.PI,
+        spin: (Math.random()-.5)*9,
+        kind: Math.random() < .72 ? 'bill' : 'spark'
+      });
+    }
+  }
+
+  function drawParticles() {
+    for (const q of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, q.life/.35);
+      ctx.translate(q.x,q.y);
+      ctx.rotate(q.rot);
+      if (q.kind === 'bill') {
+        drawRoundedRect(-q.r*2.2, -q.r*.8, q.r*4.4, q.r*1.6, q.r*.3);
+        ctx.fillStyle = '#bbf7d0';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(22,101,52,.45)';
+        ctx.lineWidth = Math.max(1, q.r*.2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(-q.r,-q.r,q.r*2,q.r*2);
+      }
+      ctx.restore();
+    }
+  }
+
+  function endGame() {
+    state.gameOver = true;
+    state.canShoot = false;
+    state.charging = false;
+    keys.toss = false;
+    tossBtn.classList.remove('pressed');
+
+    if (state.money > state.best) {
+      state.best = state.money;
+      localStorage.setItem('moneyTossBest', state.best);
+    }
+
+    updateHud();
+    startGameBtn.textContent = 'PLAY AGAIN';
+    startOverlay.classList.remove('hidden');
+    showMessage('Time’s Up!', `You tossed ${money(state.money)}. Hit the button to play again.`, true);
+  }
+
+  function update(dtS) {
+    updateWind(dtS);
+
+    if (state.started && !state.gameOver) {
+      state.timer -= dtS;
+      if (state.timer <= 0) {
+        state.timer = 0;
+        endGame();
+      }
+      updateHud();
+    }
+
+    if (state.started && state.canShoot && !state.gameOver) {
+      if (keys.left) state.aim -= 92 * dtS;
+      if (keys.right) state.aim += 92 * dtS;
+      state.aim = Math.max(-156, Math.min(-24, state.aim));
+
+      if (state.charging) {
+        state.charge += state.chargeDir * dtS * 1.05;
+        if (state.charge >= 1) { state.charge = 1; state.chargeDir = -1; }
+        if (state.charge <= 0) { state.charge = 0; state.chargeDir = 1; }
+        powerEl.textContent = Math.round(state.charge * 100) + '%';
+      }
+    }
+
+    const s = state.stack;
+    if (state.started && !state.gameOver && s && s.active && !s.landed) {
+      s.flight += dtS;
+
+      // Actual fan force. Positive pushes right, negative pushes left.
+      s.vx += state.wind * 130 * dtS;
+
+      s.vy += 50 * dtS;
+      s.vz -= 1120 * dtS;
+
+      s.x += s.vx * dtS;
+      s.y += s.vy * dtS;
+      s.z += s.vz * dtS;
+      s.rot += s.spin * dtS;
+
+      const b = getBagGeometry();
+      const screenY = s.y - Math.max(0, s.z);
+      const rimDist = Math.hypot((s.x-b.cx)/(b.rimRx*.78), (screenY-b.topY)/(b.rimRy*.78));
+      const nearRim = Math.abs(screenY - b.topY) < b.rimRy*1.25;
+      const centered = rimDist < .90;
+      const descending = s.vz < 0;
+
+      if (!state.justScored && descending && nearRim && centered) {
+        state.justScored = true;
+
+        s.x = b.cx + (Math.random()-.5)*b.rimRx*.18;
+        s.y = b.topY + b.rimRy*.25;
+        s.z = 0;
+        s.vx = 0;
+        s.vy = 0;
+        s.vz = 0;
+        s.active = false;
+        s.landed = true;
+
+        state.money += STACK_VALUE;
+        state.stacks += 1;
+        state.timer += 5;
+
+        if (state.money > state.best) {
+          state.best = state.money;
+          localStorage.setItem('moneyTossBest', state.best);
+        }
+
+        updateHud();
+        cashBurst(b.cx, b.topY - b.rimRy*2);
+        showMessage('Bagged It!', `+${money(STACK_VALUE)} and +5 seconds`);
+        state.respawnTimer = .62;
+      }
+
+      const floorHit = s.z < -s.r*.35 && s.flight > .25;
+      const out = s.x < -W*.16 || s.x > W*1.16 || s.y > H*1.12 || screenY > H*1.12;
+
+      if (!state.justScored && (floorHit || out)) {
+        s.landed = true;
+        s.active = false;
+        showMessage('Missed', 'No money. No extra time.');
+        state.respawnTimer = .62;
+      }
+    }
+
+    if (state.started && !state.gameOver && state.respawnTimer > 0) {
+      state.respawnTimer -= dtS;
+      if (state.respawnTimer <= 0) spawnStack();
+    }
+
+    for (let i=state.particles.length-1; i>=0; i--) {
+      const q = state.particles[i];
+      q.life -= dtS;
+      q.vy += H*.42*dtS;
+      q.x += q.vx*dtS;
+      q.y += q.vy*dtS;
+      q.rot += q.spin*dtS;
+      if (q.life <= 0) state.particles.splice(i,1);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+    drawBackground();
+
+    const b = getBagGeometry();
+    const s = state.stack;
+    const sy = s ? s.y - Math.max(0, s.z) : 0;
+
+    if (s && sy < b.topY + b.rimRy*.15) drawCashStack(s);
+    drawToteBag();
+    drawFan();
+    if (s && sy >= b.topY + b.rimRy*.15) drawCashStack(s);
+
+    drawAim();
+    drawParticles();
+
+    const v = ctx.createRadialGradient(W*.5,H*.44,W*.1,W*.5,H*.45,W*.72);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, 'rgba(15,23,42,.14)');
+    ctx.fillStyle = v;
+    ctx.fillRect(0,0,W,H);
+
+    if (state.gameOver) {
+      ctx.fillStyle = 'rgba(15,23,42,.22)';
+      ctx.fillRect(0,0,W,H);
+    }
+  }
+
+  function loop(now) {
+    const dtS = Math.min(0.034, (now - state.lastTime) / 1000);
+    state.lastTime = now;
+    update(dtS);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function startCharge() {
+    if (!state.started || state.gameOver) return;
+    if (!state.canShoot) return;
+    state.charging = true;
+    keys.toss = true;
+    tossBtn.classList.add('pressed');
+  }
+
+  function releaseCharge() {
+    if (!keys.toss && !state.charging) return;
+    keys.toss = false;
+    tossBtn.classList.remove('pressed');
+    if (state.gameOver) return;
+    if (state.charging) shoot();
+  }
+
+  function bindHoldButton(button, downFn, upFn) {
+    button.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      try { button.setPointerCapture(e.pointerId); } catch {}
+      downFn();
+      button.classList.add('pressed');
+    });
+
+    button.addEventListener('pointerup', e => {
+      e.preventDefault();
+      upFn();
+      button.classList.remove('pressed');
+    });
+
+    button.addEventListener('pointerleave', e => {
+      if (button === tossBtn) return;
+      upFn();
+      button.classList.remove('pressed');
+    });
+
+    button.addEventListener('pointercancel', e => {
+      e.preventDefault();
+      upFn();
+      button.classList.remove('pressed');
+    });
+
+    button.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  bindHoldButton(leftBtn, () => keys.left = true, () => keys.left = false);
+  bindHoldButton(rightBtn, () => keys.right = true, () => keys.right = false);
+  bindHoldButton(tossBtn, startCharge, releaseCharge);
+
+  tossBtn.addEventListener('click', e => {
+    e.preventDefault();
+    if (state.started && !state.gameOver && state.canShoot && !state.charging) shoot();
+  });
+
+  startGameBtn.addEventListener('click', e => {
+    e.preventDefault();
+    startGameBtn.textContent = 'START GAME';
+    resetGame();
+  });
+
+  window.addEventListener('keydown', e => {
+    if (e.repeat) return;
+
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      keys.left = true;
+      leftBtn.classList.add('pressed');
+      e.preventDefault();
+    }
+
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      keys.right = true;
+      rightBtn.classList.add('pressed');
+      e.preventDefault();
+    }
+
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ' || e.code === 'KeyX' || e.code === 'ControlLeft' || e.code === 'ControlRight') {
+      startCharge();
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+      keys.left = false;
+      leftBtn.classList.remove('pressed');
+      e.preventDefault();
+    }
+
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      keys.right = false;
+      rightBtn.classList.remove('pressed');
+      e.preventDefault();
+    }
+
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyZ' || e.code === 'KeyX' || e.code === 'ControlLeft' || e.code === 'ControlRight') {
+      releaseCharge();
+      e.preventDefault();
+    }
+  });
+
+  window.addEventListener('blur', () => {
+    keys.left = false;
+    keys.right = false;
+    releaseCharge();
+    leftBtn.classList.remove('pressed');
+    rightBtn.classList.remove('pressed');
+  });
+
+  window.addEventListener('resize', () => {
+    fitCanvas();
+    spawnStack();
+  });
+
+  fitCanvas();
+  updateHud();
+  chooseNewWindTarget();
+  spawnStack();
+  showMessage('Ready?', 'Hit START GAME to begin.', true);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
